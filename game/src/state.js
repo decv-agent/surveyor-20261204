@@ -67,7 +67,7 @@ export function objectiveText(state) {
   if (chartCount(state) >= 12) return 'Survey complete — dock at Meridian Station to file the chart';
   if (state.course) {
     const d = Math.hypot(state.course.x - state.ship.x, state.course.y - state.ship.y);
-    return `Next: chart ${state.course.name} — ${Math.round(d).toLocaleString('en-US')}u · est. fuel ${estimateRouteFuel(state, d)} · dock at station to upgrade`;
+    return `Next: chart ${state.course.name} — ${Math.round(d).toLocaleString('en-US')}u · ~${estimateRouteFuel(state, d)} fuel · M chart · dock to upgrade`;
   }
   const next = nearestUncharted(state);
   if (next) return `Next: chart ${next.name} — scan with Space, fly close, press E · dock at station to upgrade`;

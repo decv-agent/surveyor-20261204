@@ -84,11 +84,11 @@ export function drawMinimap(ctx, state) {
 }
 
 export function drawObjective(ctx, state) {
-  panel(ctx, 12, VIEW_H - 92, 760, 40);
+  panel(ctx, 12, VIEW_H - 96, 760, 46);
   ctx.textAlign = 'left';
-  ctx.fillStyle = PALETTE.amber; ctx.font = `700 13px ${FONT}`; ctx.fillText('OBJECTIVE', 26, VIEW_H - 74);
+  ctx.fillStyle = PALETTE.amber; ctx.font = `700 13px ${FONT}`; ctx.fillText('OBJECTIVE', 26, VIEW_H - 76);
   ctx.fillStyle = PALETTE.ink; ctx.font = `700 16px ${FONT}`;
-  ctx.fillText(truncate(objectiveText(state), 76), 26, VIEW_H - 54);
+  ctx.fillText(objectiveText(state), 26, VIEW_H - 56);
   ctx.fillStyle = 'rgba(157,184,214,0.95)'; ctx.font = `600 13px ${FONT}`;
   const controls = state.screen === 'surface'
     ? 'WASD drive rover · E lift off · collect glowing nodes · craters slow you down'
@@ -104,22 +104,26 @@ export function drawPrompt(ctx, text) {
 }
 
 export function drawDiscoveryCard(ctx, state) {
-  const { planet, gained } = state.discoveryCard;
-  const w = 560, h = 168, x = VIEW_W / 2 - w / 2, y = 108;
+  const { planet, gained, lead } = state.discoveryCard;
+  const w = 600, h = 204, x = VIEW_W / 2 - w / 2, y = 100;
   panel(ctx, x, y, w, h);
   ctx.fillStyle = planet.colors[0]; ctx.fillRect(x, y, w, 8);
   ctx.textAlign = 'center';
   ctx.fillStyle = PALETTE.teal; ctx.font = `700 15px ${FONT}`; ctx.fillText('— DISCOVERED —', VIEW_W / 2, y + 36);
-  ctx.fillStyle = '#ffffff'; ctx.font = `700 32px ${FONT}`; ctx.fillText(planet.name.toUpperCase(), VIEW_W / 2, y + 72);
-  ctx.fillStyle = PALETTE.cyan; ctx.font = `700 16px ${FONT}`; ctx.fillText(planet.kind, VIEW_W / 2, y + 96);
-  ctx.font = `700 18px ${FONT}`;
-  ctx.fillStyle = '#ffd23c'; ctx.fillText(`+${gained.alloys} ALLOYS`, VIEW_W / 2 - 150, y + 126);
-  ctx.fillStyle = PALETTE.cyan; ctx.fillText(`+${gained.data} DATA`, VIEW_W / 2, y + 126);
-  ctx.fillStyle = PALETTE.teal; ctx.fillText(`+${gained.he3} HE-3`, VIEW_W / 2 + 150, y + 126);
+  ctx.fillStyle = '#ffffff'; ctx.font = `700 34px ${FONT}`; ctx.fillText(planet.name.toUpperCase(), VIEW_W / 2, y + 74);
+  ctx.fillStyle = PALETTE.cyan; ctx.font = `700 16px ${FONT}`; ctx.fillText(planet.kind, VIEW_W / 2, y + 98);
+  ctx.font = `700 19px ${FONT}`;
+  ctx.fillStyle = '#ffd23c'; ctx.fillText(`+${gained.alloys} ALLOYS`, VIEW_W / 2 - 160, y + 128);
+  ctx.fillStyle = PALETTE.cyan; ctx.fillText(`+${gained.data} DATA`, VIEW_W / 2, y + 128);
+  ctx.fillStyle = PALETTE.teal; ctx.fillText(`+${gained.he3} HE-3`, VIEW_W / 2 + 160, y + 128);
   ctx.fillStyle = PALETTE.ink; ctx.font = `italic 600 14px ${FONT}`;
-  ctx.fillText(truncate(planet.lore, 74), VIEW_W / 2, y + 150);
+  ctx.fillText(truncate(planet.lore, 78), VIEW_W / 2, y + 152);
+  if (lead) {
+    ctx.fillStyle = PALETTE.amber; ctx.font = `700 15px ${FONT}`;
+    ctx.fillText(`NEW LEAD → ${lead.name} · ${lead.dist.toLocaleString('en-US')}u — echo triangulated${lead.plotted ? ', course plotted' : ', marked on your chart'}`, VIEW_W / 2, y + 180);
+  }
   ctx.fillStyle = PALETTE.amber; ctx.font = `700 14px ${FONT}`;
-  ctx.fillText('Press L to land the rover and harvest surface nodes', VIEW_W / 2, y + h + 22);
+  ctx.fillText('Press L to land the rover and harvest surface nodes · M charts the lead', VIEW_W / 2, y + h + 24);
 }
 
 export function drawDockPanel(ctx, state) {

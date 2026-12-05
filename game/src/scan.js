@@ -92,10 +92,29 @@ export function discoverPlanet(state, planet, audio) {
     he3: Math.round(planet.yields.he3 * f),
   };
   state.alloys += gained.alloys; state.data += gained.data; state.he3 += gained.he3;
-  state.discoveryCard = { planet, gained, timer: 7 };
-  addPopup(state, planet.x - 60, planet.y - planet.radius - 30, `+${gained.alloys} ALLOYS`, '#ffd23c');
-  addPopup(state, planet.x + 20, planet.y - planet.radius - 52, `+${gained.data} DATA`, '#57e6ff');
-  addPopup(state, planet.x + 70, planet.y - planet.radius - 12, `+${gained.he3} HE-3`, '#2fd8b8');
+  // Survey lead: charting a world triangulates the nearest unknown world, so
+  // every discovery changes the next move instead of ending at the card.
+  let lead = null, leadD = Infinity;
+  for (const p of state.system.planets) {
+    if (p.charted || p.scanned) continue;
+    const d = Math.hypot(p.x - planet.x, p.y - planet.y);
+    if (d < leadD) { leadD = d; lead = p; }
+  }
+  if (lead) {
+    lead.scanned = true;
+    state.blips.push({ x: lead.x, y: lead.y, t: 0 });
+    addPopup(state, lead.x, lead.y - lead.radius - 18, `LEAD — ${lead.name}`, '#ffb454');
+    logEvent(state, `Survey lead: echo from ${planet.name} triangulated toward ${lead.name}.`, 'scan');
+    const coursePlanet = state.course ? state.system.planets.find((p) => p.id === state.course.id) : null;
+    if (!state.course || (coursePlanet && coursePlanet.charted)) {
+      setCourse(state, { kind: 'planet', id: lead.id, name: lead.name, x: lead.x, y: lead.y });
+      lead.plotted = true;
+    }
+  }
+  state.discoveryCard = { planet, gained, timer: 7, lead: lead ? { name: lead.name, dist: Math.round(Math.hypot(lead.x - state.ship.x, lead.y - state.ship.y)), plotted: !!lead.plotted } : null };
+  addPopup(state, planet.x - 105, planet.y - planet.radius - 44, `+${gained.alloys} ALLOYS`, '#ffd23c');
+  addPopup(state, planet.x, planet.y - planet.radius - 74, `+${gained.data} DATA`, '#57e6ff');
+  addPopup(state, planet.x + 105, planet.y - planet.radius - 44, `+${gained.he3} HE-3`, '#2fd8b8');
   logEvent(state, `Discovered ${planet.name} (${planet.kind}). +${gained.alloys} Alloys, +${gained.data} Data, +${gained.he3} He-3.`, 'discovery');
   logEvent(state, `Chart ${chartCount(state)}/12 — ${planet.lore}`, 'info');
   if (audio) audio.playDiscoveryChime();
