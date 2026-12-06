@@ -23,8 +23,10 @@ export function drawSurface(ctx, state) {
   drawRoverTracks(ctx, state, cam);
   drawLandedShip(ctx, state, cam);
   drawSurfaceNodes(ctx, state, cam);
+  drawBeacon(ctx, state, cam);
   drawHarvestBeam(ctx, state, cam);
   drawRover(ctx, state, cam);
+  drawForeground(ctx, planet);
   drawSurfacePopups(ctx, state, cam);
   ctx.restore();
   drawTopBar(ctx, state);
@@ -36,9 +38,17 @@ export function drawSurface(ctx, state) {
   ctx.strokeText(`${planet.name.toUpperCase()} — SURFACE`, 16, 104);
   ctx.fillText(`${planet.name.toUpperCase()} — SURFACE`, 16, 104);
   ctx.fillStyle = PALETTE.amber; ctx.font = `700 15px ${FONT}`;
-  const left = planet.surfaceNodes.filter((n) => !n.collected).length;
-  ctx.strokeText(left > 0 ? `Harvest glowing nodes: ${3 - left}/3 collected · drive into a node · E lifts off` : 'All nodes harvested · press E to lift off', 16, 128);
-  ctx.fillText(left > 0 ? `Harvest glowing nodes: ${3 - left}/3 collected · drive into a node · E lifts off` : 'All nodes harvested · press E to lift off', 16, 128);
+  const sitesDone = planet.surfaceNodes.filter((n) => n.collected).length + (planet.beacon && planet.beacon.collected ? 1 : 0);
+  const header = sitesDone < 4 ? `Surface sites: ${sitesDone}/4 — harvest nodes, wake the survey beacon · E lifts off` : 'All 4 surface sites done · press E to lift off';
+  ctx.strokeText(header, 16, 128);
+  ctx.fillText(header, 16, 128);
+  const job = (state.contracts || []).find((c) => c.kind === 'harvest') || (state.contracts || [])[0];
+  if (job) {
+    ctx.fillStyle = PALETTE.teal; ctx.font = `700 14px ${FONT}`;
+    const jobLine = `Contract: ${job.title}${job.need > 1 ? ` (${job.have}/${job.need})` : ''} — pays ${job.rewardText}`;
+    ctx.strokeText(jobLine, 16, 150);
+    ctx.fillText(jobLine, 16, 150);
+  }
 }
 
 export function drawSky(ctx, planet) {
@@ -52,10 +62,18 @@ export function drawSky(ctx, planet) {
   sunG.addColorStop(0, 'rgba(255,240,200,0.9)'); sunG.addColorStop(1, 'rgba(255,200,110,0)');
   ctx.fillStyle = sunG; ctx.beginPath(); ctx.arc(858, 116, 180, 0, Math.PI * 2); ctx.fill();
   ctx.fillStyle = '#fff3cf'; ctx.beginPath(); ctx.arc(858, 116, 28, 0, Math.PI * 2); ctx.fill();
-  const mg = ctx.createRadialGradient(716, 112, 4, 728, 124, 40);
-  mg.addColorStop(0, '#e8f4ff'); mg.addColorStop(1, '#7fa8c8');
-  ctx.fillStyle = mg; ctx.beginPath(); ctx.arc(728, 124, 38, 0, Math.PI * 2); ctx.fill();
-  ctx.fillStyle = 'rgba(0,0,20,0.18)'; ctx.beginPath(); ctx.arc(744, 135, 34, 0, Math.PI * 2); ctx.fill();
+  const mg = ctx.createRadialGradient(700, 96, 6, 728, 124, 62);
+  mg.addColorStop(0, '#e8f4ff'); mg.addColorStop(0.5, '#a8c8e8'); mg.addColorStop(1, '#6a92b8');
+  ctx.fillStyle = mg; ctx.beginPath(); ctx.arc(728, 124, 58, 0, Math.PI * 2); ctx.fill();
+  ctx.save(); ctx.beginPath(); ctx.arc(728, 124, 58, 0, Math.PI * 2); ctx.clip();
+  ctx.fillStyle = 'rgba(255,255,255,0.2)';
+  for (let i = 0; i < 4; i++) ctx.fillRect(728 - 58, 124 - 40 + i * 22, 116, 9);
+  ctx.fillStyle = 'rgba(0,0,20,0.2)'; ctx.beginPath(); ctx.arc(756, 140, 52, 0, Math.PI * 2); ctx.fill();
+  ctx.restore();
+  ctx.strokeStyle = 'rgba(230,242,255,0.55)'; ctx.lineWidth = 4;
+  ctx.beginPath(); ctx.ellipse(728, 124, 92, 20, -0.22, 0, Math.PI * 2); ctx.stroke();
+  ctx.strokeStyle = 'rgba(230,242,255,0.28)'; ctx.lineWidth = 7;
+  ctx.beginPath(); ctx.ellipse(728, 124, 104, 24, -0.22, 0, Math.PI * 2); ctx.stroke();
   ctx.fillStyle = 'rgba(255,255,255,0.12)';
   for (let i = 0; i < 4; i++) { ctx.beginPath(); ctx.ellipse(240 + i * 330, 120 + (i % 2) * 44, 150, 17, 0, 0, Math.PI * 2); ctx.fill(); }
 }
@@ -157,7 +175,7 @@ export function drawRoverTracks(ctx, state, cam) {
 
 export function drawLandedShip(ctx, state, cam) {
   const x = 190 - cam.x, y = 420 - cam.y;
-  ctx.save(); ctx.translate(x, y); ctx.scale(1.35, 1.35);
+  ctx.save(); ctx.translate(x, y); ctx.scale(1.6, 1.6);
   ctx.fillStyle = 'rgba(0,0,0,0.32)'; ctx.beginPath(); ctx.ellipse(0, 30, 66, 11, 0, 0, Math.PI * 2); ctx.fill();
   ctx.fillStyle = 'rgba(255,255,255,0.1)'; ctx.beginPath(); ctx.ellipse(0, 32, 84, 13, 0, 0, Math.PI * 2); ctx.fill();
   ctx.strokeStyle = '#cfe9ff'; ctx.lineWidth = 3.4;
@@ -222,6 +240,66 @@ export function drawSurfaceNodes(ctx, state, cam) {
   }
 }
 
+// The survey beacon: a tripod mast with a pulsing signal ring. Waking it
+// bursts data to the ship — a second kind of surface destination.
+export function drawBeacon(ctx, state, cam) {
+  const beacon = state.surface.planet.beacon;
+  if (!beacon) return;
+  const x = beacon.x - cam.x, y = beacon.y - cam.y;
+  if (beacon.collected) {
+    ctx.fillStyle = 'rgba(255,255,255,0.45)'; ctx.font = `700 13px ${FONT}`; ctx.textAlign = 'center';
+    ctx.fillText('✓ beacon awake', x, y - 34);
+  } else {
+    const pulse = (state.time * 0.9 + (beacon.seed || 0)) % 1;
+    ctx.strokeStyle = `rgba(87,230,255,${0.7 * (1 - pulse)})`; ctx.lineWidth = 3;
+    ctx.beginPath(); ctx.arc(x, y - 30, 14 + pulse * 64, 0, Math.PI * 2); ctx.stroke();
+    ctx.strokeStyle = `rgba(87,230,255,${0.45 * (1 - ((pulse + 0.5) % 1))})`;
+    ctx.beginPath(); ctx.arc(x, y - 30, 14 + ((pulse + 0.5) % 1) * 64, 0, Math.PI * 2); ctx.stroke();
+  }
+  ctx.strokeStyle = '#cfe9ff'; ctx.lineWidth = 4;
+  ctx.beginPath();
+  ctx.moveTo(x, y - 6); ctx.lineTo(x - 22, y + 26);
+  ctx.moveTo(x, y - 6); ctx.lineTo(x + 22, y + 26);
+  ctx.moveTo(x, y - 6); ctx.lineTo(x, y + 26);
+  ctx.stroke();
+  ctx.strokeStyle = '#9db8d6'; ctx.lineWidth = 3;
+  ctx.beginPath(); ctx.moveTo(x, y - 6); ctx.lineTo(x, y - 44); ctx.stroke();
+  ctx.beginPath(); ctx.arc(x, y - 48, 11, Math.PI * 0.15, Math.PI * 0.85, true); ctx.stroke();
+  const lit = beacon.collected || Math.sin(state.time * 3.2) > 0;
+  ctx.fillStyle = lit ? '#57e6ff' : '#2a6a86';
+  ctx.beginPath(); ctx.arc(x, y - 30, 6, 0, Math.PI * 2); ctx.fill();
+  ctx.fillStyle = '#22344a'; ctx.fillRect(x - 12, y - 12, 24, 12);
+  ctx.fillStyle = beacon.collected ? '#2fd8b8' : '#ffd23c'; ctx.fillRect(x - 8, y - 9, 5, 5);
+  if (!beacon.collected) {
+    ctx.fillStyle = 'rgba(4,10,24,0.72)';
+    ctx.font = `700 14px ${FONT}`;
+    const tw = ctx.measureText('SURVEY BEACON').width;
+    ctx.fillRect(x - tw / 2 - 8, y + 34, tw + 16, 20);
+    ctx.fillStyle = '#57e6ff'; ctx.textAlign = 'center';
+    ctx.fillText('SURVEY BEACON', x, y + 49);
+  }
+}
+
+// Foreground silhouettes along the bottom edge: near rocks and crystal
+// spikes, out of focus and dark, so the surface has depth in one frame.
+export function drawForeground(ctx, planet) {
+  const frac = (n) => n - Math.floor(n);
+  ctx.fillStyle = 'rgba(2,6,14,0.5)';
+  ctx.beginPath(); ctx.moveTo(0, SURFACE_H);
+  for (let x = 0; x <= SURFACE_W; x += 90) ctx.lineTo(x, SURFACE_H - 26 - frac(Math.sin(x * 0.7 + planet.seedOffset) * 99) * 30);
+  ctx.lineTo(SURFACE_W, SURFACE_H); ctx.closePath(); ctx.fill();
+  for (let i = 0; i < 9; i++) {
+    const x = 60 + frac(Math.sin(i * 77.7 + planet.seedOffset) * 43758.5) * 1480;
+    const h = 46 + frac(Math.sin(i * 31.3 + planet.seedOffset * 2) * 28001.8) * 70;
+    ctx.fillStyle = 'rgba(2,6,14,0.62)';
+    if (i % 2) {
+      ctx.beginPath(); ctx.moveTo(x - 16, SURFACE_H); ctx.lineTo(x, SURFACE_H - h); ctx.lineTo(x + 16, SURFACE_H); ctx.closePath(); ctx.fill();
+    } else {
+      ctx.beginPath(); ctx.ellipse(x, SURFACE_H - 6, 34 + (i % 3) * 10, h * 0.42, 0, Math.PI, Math.PI * 2); ctx.fill();
+    }
+  }
+}
+
 export function drawHarvestBeam(ctx, state, cam) {
   const rover = state.surface.rover;
   let best = null, bestD = 300;
@@ -232,8 +310,11 @@ export function drawHarvestBeam(ctx, state, cam) {
   }
   if (!best) return;
   const x1 = rover.x - cam.x, y1 = rover.y - cam.y, x2 = best.x - cam.x, y2 = best.y - cam.y;
-  ctx.strokeStyle = best.kind === 'data' ? 'rgba(87,230,255,0.75)' : 'rgba(255,210,60,0.75)';
-  ctx.lineWidth = 2.6; ctx.setLineDash([6, 5]);
+  ctx.strokeStyle = best.kind === 'data' ? 'rgba(87,230,255,0.3)' : 'rgba(255,210,60,0.3)';
+  ctx.lineWidth = 9;
+  ctx.beginPath(); ctx.moveTo(x1, y1); ctx.lineTo(x2, y2); ctx.stroke();
+  ctx.strokeStyle = best.kind === 'data' ? 'rgba(87,230,255,0.9)' : 'rgba(255,210,60,0.9)';
+  ctx.lineWidth = 3.2; ctx.setLineDash([7, 5]);
   ctx.beginPath(); ctx.moveTo(x1, y1); ctx.lineTo(x2, y2); ctx.stroke(); ctx.setLineDash([]);
   ctx.fillStyle = 'rgba(255,255,255,0.9)';
   for (let i = 1; i <= 3; i++) {
@@ -245,7 +326,7 @@ export function drawHarvestBeam(ctx, state, cam) {
 export function drawRover(ctx, state, cam) {
   const rover = state.surface.rover;
   const x = rover.x - cam.x, y = rover.y - cam.y;
-  ctx.save(); ctx.translate(x, y); ctx.rotate(rover.heading); ctx.scale(1.55, 1.55);
+  ctx.save(); ctx.translate(x, y); ctx.rotate(rover.heading); ctx.scale(1.9, 1.9);
   // headlight cone
   const cone = ctx.createLinearGradient(20, 0, 96, 0);
   cone.addColorStop(0, 'rgba(255,250,200,0.28)'); cone.addColorStop(1, 'rgba(255,250,200,0)');

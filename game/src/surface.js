@@ -1,8 +1,10 @@
-// Rover surface mode: land, drive, harvest three nodes, lift off.
+// Rover surface mode: land, drive, harvest three nodes and the survey
+// beacon, lift off. Four sites per world make 48 surface sites in all.
 import { mulberry32, randRange } from './random.js';
 import { thrustVector, wasPressed } from './input.js';
 import { logEvent, addPopup, scoopFactor } from './state.js';
 import { updateEffects } from './update.js';
+import { checkContracts } from './contracts.js';
 
 export const SURFACE_W = 1600;
 export const SURFACE_H = 900;
@@ -18,6 +20,9 @@ export function ensureSurface(planet) {
     seed: rng(),
   }));
   planet.craters = [0, 1, 2, 3, 4].map(() => ({ x: randRange(rng, 180, 1420), y: randRange(rng, 150, 760), r: randRange(rng, 55, 110) }));
+  // A pre-placed survey beacon: drive to it for a data burst. It gives the
+  // rover a second kind of destination beyond the three harvest nodes.
+  planet.beacon = { x: randRange(rng, 1050, 1420), y: randRange(rng, 220, 420), collected: false, seed: rng() };
 }
 
 export function enterSurface(state, planet, audio) {
@@ -26,7 +31,7 @@ export function enterSurface(state, planet, audio) {
   state.surface = { planet, rover: { x: 190, y: 470, vx: 0, vy: 0, heading: 0 } };
   state.screen = 'surface';
   state.stats.landings++;
-  logEvent(state, `Landed on ${planet.name}. Rover deployed — harvest the glowing nodes.`, 'info');
+  logEvent(state, `Landed on ${planet.name}. Rover deployed — harvest the nodes and wake the survey beacon.`, 'info');
   if (audio) audio.playDock();
 }
 
@@ -45,6 +50,8 @@ export function stepRover(state, input, dt, audio) {
   for (const node of s.planet.surfaceNodes) {
     if (!node.collected && Math.hypot(rover.x - node.x, rover.y - node.y) < 34) collectSurfaceNode(state, node, audio);
   }
+  const beacon = s.planet.beacon;
+  if (beacon && !beacon.collected && Math.hypot(rover.x - beacon.x, rover.y - beacon.y) < 42) collectBeacon(state, audio);
   updateEffects(state, dt);
   if (wasPressed(input, 'KeyE')) liftOff(state, audio);
 }
@@ -63,7 +70,20 @@ export function collectSurfaceNode(state, node, audio) {
     logEvent(state, `Rover mined surface ore on ${planet.name}: +${gained} Alloys.`, 'discovery');
   }
   state.stats.nodesHarvested++;
+  checkContracts(state, 'harvest', node);
   if (audio) audio.playPickup();
+}
+
+export function collectBeacon(state, audio) {
+  const planet = state.surface.planet;
+  planet.beacon.collected = true;
+  const gained = Math.round(18 * scoopFactor(state));
+  state.data += gained;
+  state.stats.nodesHarvested++;
+  addPopup(state, planet.beacon.x, planet.beacon.y - 44, `+${gained} DATA — beacon awake`, '#57e6ff');
+  logEvent(state, `Survey beacon on ${planet.name} woke and burst +${gained} Data to the ship.`, 'discovery');
+  checkContracts(state, 'harvest', planet.beacon);
+  if (audio) audio.playDiscoveryChime();
 }
 
 export function liftOff(state, audio) {

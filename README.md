@@ -11,11 +11,12 @@ Starlane Surveyor: chart 12 worlds, scan, land a rover, gather resources and upg
 You pilot a survey ship in the Solace system: one star with a radiation hazard ring, Meridian Station, twelve distinct worlds (jungle, ice, desert, volcanic, ocean, crystal, gas giant, barren, storm, fungal, aurora and a relic world), derelict hulks, two asteroid belts and nebulae that drag your ship and blind your scanner.
 
 - **Fly with drift** — WASD thrust, Shift boost, velocity persists. Fuel burns only while thrusting, so routes are decisions.
+- **Work survey contracts** — the station posts three paid jobs at a time (chart a world type, harvest surface sites, salvage a hulk, log scan contacts). Completing one pays at once and posts a new job, so paid work keeps redirecting the route.
 - **Scan to reveal** — Space or click fires a visible scan pulse; contacts answer with blips, names and yield hints.
-- **Discover and log** — enter orbit with E: a discovery card pays out Alloys, Data and He-3 (far worlds pay more) and writes the find into the timed discovery log.
-- **Land the rover** — press L on a charted world, drive the surface, harvest three ore/data nodes around slowing craters, lift off with E.
+- **Discover and log** — enter orbit with E: a discovery card pays out Alloys, Data and He-3 (far worlds pay more), settles any contract it completes, triangulates a lead to the next unknown world, and writes the find into the timed discovery log.
+- **Land the rover** — press L on a charted world, drive the surface, harvest three ore/data nodes and wake the survey beacon (48 surface sites in all) around slowing craters, lift off with E.
 - **Dock and upgrade** — at Meridian Station, He-3 converts to fuel; Alloys refuel and repair; five upgrade tracks (Engine, Scanner, Shield, Scoop, Tanks) change what routes you can attempt.
-- **Plan on the star chart** — M opens the full chart; click a world to set course and read an honest fuel estimate before you commit.
+- **Plan the round trip** — M opens the full chart across three reaches; click a world to set course and read round-trip fuel maths (out, home, reserve, verdict) plus belt/radiation warnings before you commit.
 
 Win by charting all 12 worlds and docking to file the survey. Lose by hull failure — or by drifting stranded with empty tanks.
 

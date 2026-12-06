@@ -43,7 +43,9 @@ function handleGlobalKeys() {
 }
 
 function handleDockInput() {
-  if (wasPressed(input, 'KeyE', 'Escape')) { undock(state); return; }
+  // Consume the undock press: without this, the same E press falls through
+  // to flight actions in the same step and instantly re-docks.
+  if (wasPressed(input, 'KeyE', 'Escape')) { input.pressed.delete('KeyE'); undock(state); return; }
   if (wasPressed(input, 'KeyF')) refuelWithAlloys(state, audio);
   if (wasPressed(input, 'KeyR')) repairHull(state, audio);
   UPGRADE_TRACKS.forEach((track, i) => { if (wasPressed(input, `Digit${i + 1}`)) buyUpgrade(state, track.id, audio); });

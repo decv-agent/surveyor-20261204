@@ -94,8 +94,11 @@ export function handleFlightActions(state, input, audio) {
     if (!p.scanned) state.prompt = `Uncharted world ahead — press Space to scan ${p.name}`;
     else if (!p.charted) state.prompt = `E — Enter orbit and discover ${p.name}`;
     else state.prompt = `L — Land rover on ${p.name} · E — re-enter orbit view`;
+    const wasCharted = p.charted;
     if (wasPressed(input, 'KeyE') && p.scanned && !p.charted) discoverPlanet(state, p, audio);
-    if ((wasPressed(input, 'KeyL') || (wasPressed(input, 'KeyE') && p.charted)) && p.charted) enterSurface(state, p, audio);
+    // Land on L, or on E only if the world was already charted before this
+    // press — the discovering E must not fall through into a landing.
+    if ((wasPressed(input, 'KeyL') || (wasPressed(input, 'KeyE') && wasCharted)) && p.charted) enterSurface(state, p, audio);
   } else if (target && target.kind === 'derelict') {
     const d = target.derelict;
     state.prompt = d.claimed ? `${d.name} — already salvaged` : `E — Salvage ${d.name}`;

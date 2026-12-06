@@ -2,6 +2,7 @@
 import { SHIP } from './config.js';
 import { logEvent, addPopup, scoopFactor, chartCount } from './state.js';
 import { insideNebula } from './world.js';
+import { checkContracts } from './contracts.js';
 
 export function scannerRadius(state) {
   const base = SHIP.baseScannerRadius + state.upgrades.scanner * 190;
@@ -30,6 +31,7 @@ export function updateScan(state, dt) {
     state.scan.active = false;
     const n = state.scan.revealedThisPulse || 0;
     logEvent(state, n > 0 ? `Scan: ${n} new contact${n === 1 ? '' : 's'} logged.` : 'Scan: no new contacts in range.', n > 0 ? 'scan' : 'info');
+    if (n > 0) checkContracts(state, 'scan', n);
     // A fresh contact should change the next move: if no course is plotted,
     // auto-plot to the nearest newly scanned world so the route line answers.
     if (n > 0 && !state.course) {
@@ -92,6 +94,9 @@ export function discoverPlanet(state, planet, audio) {
     he3: Math.round(planet.yields.he3 * f),
   };
   state.alloys += gained.alloys; state.data += gained.data; state.he3 += gained.he3;
+  const contractsBefore = state.stats.contractsDone;
+  checkContracts(state, 'chart', planet);
+  const contractDone = state.stats.contractsDone > contractsBefore ? state.lastContractDone : null;
   // Survey lead: charting a world triangulates the nearest unknown world, so
   // every discovery changes the next move instead of ending at the card.
   let lead = null, leadD = Infinity;
@@ -111,10 +116,10 @@ export function discoverPlanet(state, planet, audio) {
       lead.plotted = true;
     }
   }
-  state.discoveryCard = { planet, gained, timer: 7, lead: lead ? { name: lead.name, dist: Math.round(Math.hypot(lead.x - state.ship.x, lead.y - state.ship.y)), plotted: !!lead.plotted } : null };
-  addPopup(state, planet.x - 105, planet.y - planet.radius - 44, `+${gained.alloys} ALLOYS`, '#ffd23c');
-  addPopup(state, planet.x, planet.y - planet.radius - 74, `+${gained.data} DATA`, '#57e6ff');
-  addPopup(state, planet.x + 105, planet.y - planet.radius - 44, `+${gained.he3} HE-3`, '#2fd8b8');
+  state.discoveryCard = { planet, gained, timer: 7, contractDone, lead: lead ? { name: lead.name, dist: Math.round(Math.hypot(lead.x - state.ship.x, lead.y - state.ship.y)), plotted: !!lead.plotted } : null };
+  addPopup(state, planet.x - 88, planet.y - planet.radius - 40, `+${gained.alloys} ALLOYS`, '#ffd23c');
+  addPopup(state, planet.x, planet.y - planet.radius - 68, `+${gained.data} DATA`, '#57e6ff');
+  addPopup(state, planet.x + 88, planet.y - planet.radius - 40, `+${gained.he3} HE-3`, '#2fd8b8');
   logEvent(state, `Discovered ${planet.name} (${planet.kind}). +${gained.alloys} Alloys, +${gained.data} Data, +${gained.he3} He-3.`, 'discovery');
   logEvent(state, `Chart ${chartCount(state)}/12 — ${planet.lore}`, 'info');
   if (audio) audio.playDiscoveryChime();
@@ -128,6 +133,7 @@ export function claimDerelict(state, derelict, audio) {
   const gained = { alloys: Math.round(16 * f), data: Math.round(26 * f), he3: Math.round(5 * f) };
   state.alloys += gained.alloys; state.data += gained.data; state.he3 += gained.he3;
   state.stats.derelictsClaimed++;
+  checkContracts(state, 'salvage', derelict);
   addPopup(state, derelict.x, derelict.y - 40, `+${gained.data} DATA — salvage`, '#ffb454');
   logEvent(state, `Salvaged ${derelict.name}: +${gained.alloys} Alloys, +${gained.data} Data, +${gained.he3} He-3.`, 'discovery');
   if (audio) audio.playPickup();

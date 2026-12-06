@@ -2,7 +2,7 @@
 import { VIEW_W, VIEW_H, CAMERA_SCALE, PALETTE, FONT } from './config.js';
 import { asteroidPosition } from './world.js';
 import { orbitRange } from './scan.js';
-import { estimateRouteFuel } from './state.js';
+import { estimateRouteFuel, routePlan } from './state.js';
 
 export function cameraFor(state) {
   return { x: state.ship.x - VIEW_W / (2 * CAMERA_SCALE), y: state.ship.y - VIEW_H / (2 * CAMERA_SCALE) };
@@ -25,6 +25,7 @@ export function drawSpace(ctx, state) {
   drawParticles(ctx, state, cam);
   drawShip(ctx, state, cam);
   drawWorldLabels(ctx, state, cam);
+  drawCourseChip(ctx, state, cam);
   drawPopups(ctx, state, cam);
 }
 
@@ -35,11 +36,18 @@ export function drawStarfield(ctx, state, cam) {
     const tw = 0.55 + 0.45 * Math.sin(state.time * 1.7 + s.tw);
     ctx.fillStyle = `rgba(210,230,255,${0.35 + tw * 0.5})`;
     ctx.beginPath(); ctx.arc(p.x, p.y, s.r, 0, Math.PI * 2); ctx.fill();
+    if (s.r > 1.9) { // bright stars carry a four-point sparkle
+      ctx.strokeStyle = `rgba(210,230,255,${0.25 + tw * 0.3})`; ctx.lineWidth = 1;
+      ctx.beginPath();
+      ctx.moveTo(p.x - 6, p.y); ctx.lineTo(p.x + 6, p.y);
+      ctx.moveTo(p.x, p.y - 6); ctx.lineTo(p.x, p.y + 6);
+      ctx.stroke();
+    }
   }
 }
 
 export function drawNebulae(ctx, state, cam) {
-  const tints = ['rgba(90,60,180,0.16)', 'rgba(30,120,160,0.15)', 'rgba(160,60,110,0.13)'];
+  const tints = ['rgba(90,60,180,0.24)', 'rgba(30,120,160,0.22)', 'rgba(160,60,110,0.2)'];
   for (const n of state.system.nebulae) {
     const p = worldToScreen(cam, n.x, n.y);
     const r = n.radius * CAMERA_SCALE;
@@ -72,6 +80,14 @@ export function drawPlanet(ctx, state, cam, planet) {
     ctx.setLineDash([6, 7]); ctx.lineWidth = 1.6;
     ctx.beginPath(); ctx.arc(p.x, p.y, orbitRange(planet) * CAMERA_SCALE, 0, Math.PI * 2); ctx.stroke(); ctx.setLineDash([]);
   }
+  // atmosphere halo: the world glows against the void like a place
+  const halo = ctx.createRadialGradient(p.x, p.y, r * 0.7, p.x, p.y, r * 1.5);
+  halo.addColorStop(0, 'rgba(255,255,255,0)');
+  halo.addColorStop(0.72, planet.colors[0]);
+  halo.addColorStop(1, 'rgba(255,255,255,0)');
+  ctx.globalAlpha = 0.16; ctx.fillStyle = halo;
+  ctx.beginPath(); ctx.arc(p.x, p.y, r * 1.5, 0, Math.PI * 2); ctx.fill();
+  ctx.globalAlpha = 1;
   const g = ctx.createRadialGradient(p.x - r * 0.35, p.y - r * 0.35, r * 0.1, p.x, p.y, r);
   g.addColorStop(0, planet.colors[2]); g.addColorStop(0.45, planet.colors[0]); g.addColorStop(1, planet.colors[1]);
   ctx.fillStyle = g; ctx.beginPath(); ctx.arc(p.x, p.y, r, 0, Math.PI * 2); ctx.fill();
@@ -82,8 +98,12 @@ export function drawPlanet(ctx, state, cam, planet) {
   ctx.fillStyle = 'rgba(0,0,20,0.22)'; ctx.beginPath(); ctx.arc(p.x + r * 0.45, p.y + r * 0.3, r * 0.95, 0, Math.PI * 2); ctx.fill();
   ctx.restore();
   if (planet.id === 'gas') {
-    ctx.strokeStyle = 'rgba(255,240,200,0.65)'; ctx.lineWidth = 4;
-    ctx.beginPath(); ctx.ellipse(p.x, p.y, r * 1.45, r * 0.34, -0.28, 0, Math.PI * 2); ctx.stroke();
+    ctx.strokeStyle = 'rgba(255,240,200,0.65)'; ctx.lineWidth = 5;
+    ctx.beginPath(); ctx.ellipse(p.x, p.y, r * 1.5, r * 0.35, -0.28, 0, Math.PI * 2); ctx.stroke();
+    ctx.strokeStyle = 'rgba(255,220,170,0.35)'; ctx.lineWidth = 9;
+    ctx.beginPath(); ctx.ellipse(p.x, p.y, r * 1.68, r * 0.4, -0.28, 0, Math.PI * 2); ctx.stroke();
+    ctx.strokeStyle = 'rgba(255,250,230,0.5)'; ctx.lineWidth = 2;
+    ctx.beginPath(); ctx.ellipse(p.x, p.y, r * 1.32, r * 0.3, -0.28, 0, Math.PI * 2); ctx.stroke();
   }
   ctx.strokeStyle = 'rgba(255,255,255,0.35)'; ctx.lineWidth = 1.5;
   ctx.beginPath(); ctx.arc(p.x, p.y, r, 0, Math.PI * 2); ctx.stroke();
@@ -214,6 +234,7 @@ export function drawNavRoute(ctx, state, cam) {
   const b = worldToScreen(cam, state.course.x, state.course.y);
   const d = Math.round(Math.hypot(state.course.x - state.ship.x, state.course.y - state.ship.y));
   const est = estimateRouteFuel(state, d);
+  const plan = routePlan(state, state.course.x, state.course.y);
   ctx.strokeStyle = 'rgba(255,210,60,0.85)'; ctx.setLineDash([10, 8]); ctx.lineWidth = 2.5;
   ctx.beginPath(); ctx.moveTo(a.x, a.y); ctx.lineTo(b.x, b.y); ctx.stroke(); ctx.setLineDash([]);
   // chevrons marching toward the target so the route reads as a decision
@@ -232,27 +253,44 @@ export function drawNavRoute(ctx, state, cam) {
   if (inFrame) {
     ctx.strokeStyle = '#ffd23c'; ctx.lineWidth = 2.5;
     ctx.beginPath(); ctx.arc(b.x, b.y, 16 + Math.sin(state.time * 3) * 3, 0, Math.PI * 2); ctx.stroke();
-    label(ctx, (a.x + b.x) / 2, (a.y + b.y) / 2 - 12, `${d.toLocaleString('en-US')}u · ~${est} fuel`, '#ffd23c', 15);
-  } else {
-    // off-frame target: edge chip with name, distance and fuel so the
-    // route decision is visible even when the world is beyond the frame
-    const ex = Math.max(120, Math.min(VIEW_W - 120, b.x));
-    const ey = Math.max(138, Math.min(VIEW_H - 140, b.y));
-    ctx.save(); ctx.translate(ex, ey); ctx.rotate(ang);
-    ctx.fillStyle = '#ffd23c';
-    ctx.beginPath(); ctx.moveTo(16, 0); ctx.lineTo(-8, -9); ctx.lineTo(-8, 9); ctx.closePath(); ctx.fill();
-    ctx.restore();
-    const below = ey < 170;
-    const line1 = `${state.course.name.toUpperCase()} ${d.toLocaleString('en-US')}u`;
-    const line2 = `~${est} fuel · chart M`;
+    const routeText = `${d.toLocaleString('en-US')}u · ~${est} out · reserve ${plan.reserve}`;
+    const lx = a.x + (b.x - a.x) * 0.34, ly2 = a.y + (b.y - a.y) * 0.34 - 16;
     ctx.font = `700 15px ${FONT}`;
-    const bw = Math.max(ctx.measureText(line1).width, 150) + 22;
-    const by = below ? ey + 16 : ey - 38;
-    ctx.fillStyle = 'rgba(4,10,24,0.82)'; ctx.fillRect(ex - bw / 2, by, bw, 42);
-    ctx.strokeStyle = 'rgba(255,210,60,0.6)'; ctx.lineWidth = 1.4; ctx.strokeRect(ex - bw / 2, by, bw, 42);
-    label(ctx, ex, by + 19, line1, '#ffd23c', 15);
-    label(ctx, ex, by + 36, line2, 'rgba(255,225,160,0.95)', 12);
+    const tw = ctx.measureText(routeText).width;
+    ctx.fillStyle = 'rgba(4,10,24,0.78)'; ctx.fillRect(lx - tw / 2 - 9, ly2 - 16, tw + 18, 24);
+    ctx.strokeStyle = 'rgba(255,210,60,0.45)'; ctx.lineWidth = 1.2; ctx.strokeRect(lx - tw / 2 - 9, ly2 - 16, tw + 18, 24);
+    label(ctx, lx, ly2, routeText, '#ffd23c', 15);
   }
+}
+
+// Off-frame course target: edge chip with name, distance and reserve,
+// drawn after world labels so no planet name ever ghosts across it.
+export function drawCourseChip(ctx, state, cam) {
+  if (!state.course) return;
+  const b = worldToScreen(cam, state.course.x, state.course.y);
+  const inFrame = b.x > 30 && b.y > 30 && b.x < VIEW_W - 30 && b.y < VIEW_H - 30;
+  if (inFrame) return;
+  const a = worldToScreen(cam, state.ship.x, state.ship.y);
+  const d = Math.round(Math.hypot(state.course.x - state.ship.x, state.course.y - state.ship.y));
+  const est = estimateRouteFuel(state, d);
+  const plan = routePlan(state, state.course.x, state.course.y);
+  const ang = Math.atan2(b.y - a.y, b.x - a.x);
+  const ex = Math.max(120, Math.min(VIEW_W - 120, b.x));
+  const ey = Math.max(138, Math.min(VIEW_H - 140, b.y));
+  ctx.save(); ctx.translate(ex, ey); ctx.rotate(ang);
+  ctx.fillStyle = '#ffd23c';
+  ctx.beginPath(); ctx.moveTo(16, 0); ctx.lineTo(-8, -9); ctx.lineTo(-8, 9); ctx.closePath(); ctx.fill();
+  ctx.restore();
+  const below = ey < 170;
+  const line1 = `${state.course.name.toUpperCase()} ${d.toLocaleString('en-US')}u`;
+  const line2 = `~${est} out · reserve ${plan.reserve} · chart M`;
+  ctx.font = `700 15px ${FONT}`;
+  const bw = Math.max(ctx.measureText(line1).width, ctx.measureText(line2).width, 150) + 22;
+  const by = below ? ey + 16 : ey - 38;
+  ctx.fillStyle = 'rgba(4,10,24,0.9)'; ctx.fillRect(ex - bw / 2, by, bw, 42);
+  ctx.strokeStyle = 'rgba(255,210,60,0.6)'; ctx.lineWidth = 1.4; ctx.strokeRect(ex - bw / 2, by, bw, 42);
+  label(ctx, ex, by + 19, line1, '#ffd23c', 15);
+  label(ctx, ex, by + 36, line2, 'rgba(255,225,160,0.95)', 12);
 }
 
 export function drawDiscoveryBurst(ctx, state, cam) {
@@ -303,10 +341,10 @@ export function drawShip(ctx, state, cam) {
     }
   }
   // soft engine glow so the ship anchors the frame
-  const glow = ctx.createRadialGradient(p.x, p.y, 0, p.x, p.y, 58);
-  glow.addColorStop(0, 'rgba(140,210,255,0.22)'); glow.addColorStop(1, 'rgba(140,210,255,0)');
-  ctx.fillStyle = glow; ctx.beginPath(); ctx.arc(p.x, p.y, 58, 0, Math.PI * 2); ctx.fill();
-  ctx.save(); ctx.translate(p.x, p.y); ctx.rotate(ship.heading); ctx.scale(1.5, 1.5);
+  const glow = ctx.createRadialGradient(p.x, p.y, 0, p.x, p.y, 78);
+  glow.addColorStop(0, 'rgba(140,210,255,0.26)'); glow.addColorStop(1, 'rgba(140,210,255,0)');
+  ctx.fillStyle = glow; ctx.beginPath(); ctx.arc(p.x, p.y, 78, 0, Math.PI * 2); ctx.fill();
+  ctx.save(); ctx.translate(p.x, p.y); ctx.rotate(ship.heading); ctx.scale(1.95, 1.95);
   if (ship.thrusting) {
     const flick = 0.8 + Math.random() * 0.45;
     const len = (ship.boosting ? 44 : 30) * flick;
@@ -327,8 +365,11 @@ export function drawShip(ctx, state, cam) {
   ctx.strokeStyle = '#cfe9ff'; ctx.lineWidth = 2;
   ctx.beginPath(); ctx.arc(-4, -9, 7, Math.PI * 0.9, Math.PI * 1.9); ctx.stroke();
   ctx.fillStyle = '#57e6ff'; ctx.beginPath(); ctx.arc(-4, -11, 2.6, 0, Math.PI * 2); ctx.fill();
+  // blinking wingtip beacons: a known ship silhouette, alive in stills
+  if (Math.sin(state.time * 4) > 0) { ctx.fillStyle = '#ff6b5e'; ctx.beginPath(); ctx.arc(-15, -13, 2.2, 0, Math.PI * 2); ctx.fill(); }
+  else { ctx.fillStyle = '#2fd8b8'; ctx.beginPath(); ctx.arc(-15, 13, 2.2, 0, Math.PI * 2); ctx.fill(); }
   ctx.restore();
-  label(ctx, p.x, p.y + 44, 'SURVEYOR', 'rgba(234,246,255,0.95)', 13);
+  label(ctx, p.x, p.y + 56, 'SURVEYOR', 'rgba(234,246,255,0.95)', 13);
 }
 
 export function drawWorldLabels(ctx, state, cam) {
@@ -367,9 +408,26 @@ export function drawWorldLabels(ctx, state, cam) {
     const p = worldToScreen(cam, planet.x, planet.y);
     const r = planet.radius * CAMERA_SCALE;
     if (p.x < 70 || p.y < -90 || p.x > VIEW_W - 70 || p.y > VIEW_H + 90) continue;
+    // the course target is named by its target card; a world label under
+    // the card would only ghost through it
+    if (state.course && state.course.id === planet.id && Math.hypot(planet.x - state.ship.x, planet.y - state.ship.y) <= 2000) continue;
+    // the just-discovered world is named by its discovery card and burst
+    if (state.discoveryCard && state.discoveryCard.planet === planet) continue;
     if (p.y + r + 22 < 84) continue; // never ghost under HUD panels
     if (p.x > VIEW_W - 380 && p.y + r + 22 < 220) continue; // discovery-log panel zone
     if (p.x > VIEW_W - 280 && p.y + r + 22 > VIEW_H - 260) continue; // minimap zone
+    // a label that would sit under the off-frame course chip is skipped:
+    // the chip names the route, the minimap still marks the world
+    if (state.course) {
+      const cb = worldToScreen(cam, state.course.x, state.course.y);
+      const offFrame = !(cb.x > 30 && cb.y > 30 && cb.x < VIEW_W - 30 && cb.y < VIEW_H - 30);
+      if (offFrame) {
+        const ex = Math.max(120, Math.min(VIEW_W - 120, cb.x));
+        const ey = Math.max(138, Math.min(VIEW_H - 140, cb.y));
+        const by = ey < 170 ? ey + 16 : ey - 38;
+        if (Math.abs(p.x - ex) < 190 && p.y + r + 22 > by - 8 && p.y + r + 22 < by + 58) continue;
+      }
+    }
     // low worlds label above the body instead of under the objective panel
     const above = p.y + r + 40 > VIEW_H - 104;
     const ly = above ? p.y - r - 26 : p.y + r + 22;
